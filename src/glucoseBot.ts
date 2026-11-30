@@ -56,6 +56,9 @@ let timer: ReturnType<typeof setInterval> | null = null;
 // ---------- bot wiring ----------
 const bot = new BotManager(token);
 const mug = new PixelMug();
+// The SDK class says "PixelMug" (P1); the S1 series registers as "PixelMugS1". Bubble only offers
+// mugs whose model matches the bot's slot. MUG_TAL_ID=PixelMug for a P1.
+Object.defineProperty(mug, "talId", { value: process.env.MUG_TAL_ID ?? "PixelMugS1" });
 bot.bindDevices(mug);
 
 bot.setMyCommands([{ command: "start", description: "Start the glucose face" }]);
@@ -131,6 +134,9 @@ bot.on(async (ctx: any) => {
 
   // 2) /start
   if (ctx?.message?.content === "/start") {
+    // offer "Link Devices" so the mug can be attached to this chat (needed once)
+    await bot.sendBindDeviceMessage(ctx.chat, (ctx.from ?? ctx.message?.from)?.id, 38,
+      "Link your mug to the bot", "Link Devices");
     await bot.sendMessage(ctx.chat, panel());
     startLoop(ctx.chat);
     return;

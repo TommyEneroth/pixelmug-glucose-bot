@@ -193,9 +193,11 @@ class MainActivity : AppCompatActivity() {
                 val res = withContext(Dispatchers.IO) {
                     try {
                         val bot = BubbleBot(prefs.token)
-                        bot.saveSlots()
+                        // black mug = S1 series, white mug = P1; the model decides which mugs Bubble offers
+                        bot.saveSlots(if (prefs.mugDark) BubbleBot.TAL_S1 else BubbleBot.TAL_P1)
                         val chat = bot.captureChat(25000) ?: return@withContext getString(R.string.st_capture_none)
                         prefs.chat = chat.toString()
+                        bot.sendLinkPrompt(chat, getString(R.string.link_prompt))
                         getString(R.string.st_capture_ok)
                     } catch (e: Exception) { getString(R.string.st_error, e.message) }
                 }

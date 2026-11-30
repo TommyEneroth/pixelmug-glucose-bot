@@ -10,7 +10,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Talks to the Bubble platform the same way Bot_0.2.js does, but headless:
- *   - saveSlots(): register the PixelMug on slot 1              POST /bot/slot/save
+ *   - saveSlots(): register the mug model on slot 1             POST /bot/slot/save
+ *   - sendLinkPrompt(): "Link Devices" button to attach the mug POST /bot/msg (type 38)
  *   - captureChat(): long-poll updates to learn the chat        GET  /bot/messages/updates
  *   - pushGif(): show a GIF on the mug                          POST /bot/device/msg
  *
@@ -25,13 +26,31 @@ class BubbleBot(private val token: String) {
         .callTimeout(70, TimeUnit.SECONDS)
         .build()
 
-    /** Register the device on slot 1 (talId "PixelMug"), like bindDevices(). */
-    fun saveSlots() {
+    /**
+     * Register the mug model on slot 1, like bindDevices(). Bubble only lets the user attach a
+     * mug whose model matches: "PixelMug" is the P1, "PixelMugS1" the S1 series (Lite/Pro).
+     */
+    fun saveSlots(talId: String = TAL_S1) {
         val body = JSONObject()
             .put("token", token)
             .put("slotList", org.json.JSONArray().put(
-                JSONObject().put("slot", 1).put("name", "").put("talId", "PixelMug")))
+                JSONObject().put("slot", 1).put("name", "").put("talId", talId)))
         post("$base/bot/slot/save", body)
+    }
+
+    /** Post a "Link Devices" button in the chat, so the user can attach the mug to the bot. */
+    fun sendLinkPrompt(chat: JSONObject, text: String) {
+        val body = JSONObject()
+            .put("content", text).put("mentionOnly", false).put("token", token).put("type", 38)
+            .put("to", JSONObject().put("id", chat.optString("id")))
+            .put("chat", chat)
+            .put("payload", JSONObject().put("actionButtonTitle", "Link Devices"))
+        post("$base/bot/msg", body)
+    }
+
+    companion object {
+        const val TAL_P1 = "PixelMug"
+        const val TAL_S1 = "PixelMugS1"
     }
 
     /** Long-poll updates once; return the chat JSON if a message/attach arrived. */

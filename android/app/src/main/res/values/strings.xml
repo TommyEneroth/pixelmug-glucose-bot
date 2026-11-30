@@ -134,4 +134,5 @@
     <string name="st_demo_preparing">Preparing the demo (fetching faces, uploading graphs)…</string>
     <string name="st_demo_ready">Demo ready. The mug follows the steps.</string>
     <string name="st_demo_ended">Demo ended. Tap Start to show your real glucose again.</string>
+    <string name="link_prompt">Tap Link Devices and pick your mug, so the app may show your glucose on it.</string>
 </resources>

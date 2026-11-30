@@ -123,4 +123,5 @@
     <string name="st_demo_preparing">Förbereder demon (hämtar ansikten, laddar upp grafer)…</string>
     <string name="st_demo_ready">Demon är redo. Muggen följer stegen.</string>
     <string name="st_demo_ended">Demon avslutad. Tryck Starta för att visa riktiga värden igen.</string>
+    <string name="link_prompt">Tryck Link Devices och välj din mugg, så att appen får visa ditt glukos på den.</string>
 </resources>
