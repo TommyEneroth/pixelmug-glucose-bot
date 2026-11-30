@@ -70,15 +70,18 @@ class Dexcom(private val user: String, private val pass: String, region: String 
             val o = raw.optJSONObject(i) ?: continue
             val mgdl = o.optDouble("Value", Double.NaN)
             if (mgdl.isNaN()) continue
-            out.add(Reading(mgdl, parseWt(o.optString("WT"))))
+            // a reading without a readable time is skipped: guessing "now" made the oldest
+            // reading look like the newest one once Dexcom changed the date format
+            val ts = parseWt(o.optString("WT")) ?: parseWt(o.optString("ST")) ?: continue
+            out.add(Reading(mgdl, ts))
         }
         out.sortBy { it.ts }
         return out
     }
 
-    private fun parseWt(wt: String?): Long {
-        if (wt == null) return System.currentTimeMillis()
-        val m = Regex("/Date\\((\\d+)").find(wt) ?: return System.currentTimeMillis()
-        return m.groupValues[1].toLong()
+    companion object {
+        /** Dexcom's "WT": "/Date(1796063701235)/" before, "Date(1796063701235)" since late 2026. */
+        internal fun parseWt(wt: String?): Long? =
+            wt?.let { Regex("Date\\((\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
     }
 }

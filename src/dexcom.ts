@@ -110,15 +110,17 @@ function parseReading(x: any): Reading | null {
   if (!x || typeof x.Value !== "number") return null;
   const mgdl = x.Value;
   const trend = typeof x.Trend === "string" ? x.Trend : String(x.Trend ?? "");
-  const ts = parseWt(x.WT ?? x.ST ?? x.DT);
+  // skip readings without a readable time — guessing "now" turns the oldest into the newest
+  const ts = parseWt(x.WT) ?? parseWt(x.ST) ?? parseWt(x.DT);
+  if (ts === null) return null;
   return { mgdl, mmol: toMmol(mgdl), trend, ts };
 }
 
-// Dexcom timestamps look like "/Date(1699999999999+0000)/"
-function parseWt(wt: unknown): number {
-  if (typeof wt !== "string") return Date.now();
-  const m = wt.match(/\/Date\((\d+)/);
-  return m ? Number(m[1]) : Date.now();
+// Dexcom timestamps: "/Date(1699999999999+0000)/" before, "Date(1699999999999)" since late 2026.
+export function parseWt(wt: unknown): number | null {
+  if (typeof wt !== "string") return null;
+  const m = wt.match(/Date\((\d+)/);
+  return m ? Number(m[1]) : null;
 }
 
 /** Least-squares slope (mmol/min) over the last `windowMin` minutes. */

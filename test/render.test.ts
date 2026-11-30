@@ -129,3 +129,13 @@ describe("frame semantics", () => {
     expect(Array.from(f).some((v) => v === INDEX.band)).toBe(true);
   });
 });
+
+import { parseWt } from "../src/dexcom";
+import { describe as d2, expect as e2, test as t2 } from "bun:test";
+d2("dexcom timestamps", () => {
+  t2("reads both the old and the new WT format", () => {
+    e2(parseWt("Date(1796063701235)")).toBe(1796063701235);
+    e2(parseWt("/Date(1699999999999+0000)/")).toBe(1699999999999);
+    e2(parseWt("nope")).toBeNull();
+  });
+});
