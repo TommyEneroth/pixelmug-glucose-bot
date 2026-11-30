@@ -23,6 +23,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@jeejio-bubble/bot": "0.1.9",
     "gifenc": "^1.0.3"
   },
   "devDependencies": {

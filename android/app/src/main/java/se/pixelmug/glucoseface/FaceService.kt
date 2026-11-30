@@ -81,7 +81,7 @@ class FaceService : Service() {
                     if (txt.isBlank()) GraphRender.render(readings, now, lim, unit)
                     else GraphRender.renderOverlay(readings, now, txt, ci, lim) // text scrolls OVER the graph
                 } else GraphRender.render(readings, now, lim, unit)
-                val url = bot.uploadCatbox(gif)
+                val url = bot.uploadGif(gif)
                 if (!url.startsWith("http")) return getString(R.string.st_upload_failed, url.take(80))
                 bot.pushGif(chat, url, gif.size.toLong())
                 getString(R.string.svc_graph_sent, cur, u, a.level)

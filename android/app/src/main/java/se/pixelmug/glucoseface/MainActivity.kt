@@ -228,7 +228,7 @@ class MainActivity : AppCompatActivity() {
                                 val readings = source.fetchSeries(6)
                                 val gif = GraphRender.renderOverlay(readings, System.currentTimeMillis(),
                                     sample, GraphRender.TXT_RED, lim)
-                                val url = bot.uploadCatbox(gif)
+                                val url = bot.uploadGif(gif)
                                 if (!url.startsWith("http")) return@withContext getString(R.string.st_upload_failed, url.take(60))
                                 bot.pushGif(JSONObject(prefs.chat), url, gif.size.toLong())
                                 getString(R.string.st_sent_graph, gif.size)
@@ -295,7 +295,7 @@ class MainActivity : AppCompatActivity() {
                         val gif = if (st.kind == Demo.Kind.WARNING_GRAPH)
                             Demo.warningGif(prefs.tplPredLow, prefs.unit, prefs.limits, now)
                         else Demo.recoveredGif(prefs.unit, prefs.limits, now)
-                        val url = bot.uploadCatbox(gif)
+                        val url = bot.uploadGif(gif)
                         if (!url.startsWith("http")) return getString(R.string.st_upload_failed, url.take(60))
                         url to gif.size.toLong()
                     }
