@@ -3,7 +3,8 @@
 Turns a PixelMug into an ambient blood-glucose display. It reads your CGM in real time from
 **Dexcom Share**, **Nightscout** or **LibreLinkUp** (FreeStyle Libre) and shows your glucose on the mug's 32×16 LED: as an animated face or scene that
 changes with your level, as scrolling warnings, or as a 6-hour graph. It runs as an Android app on
-your phone and talks to the mug through a [Bubble](https://github.com/bubble-im) bot.
+your phone and talks to the mug through a Bubble bot. **Tested on a real PixelMug S1 Pro**; the
+white P1 is supported too. See [PixelMug S1 Pro notes](#pixelmug-s1-pro-notes).
 
 > [!WARNING]
 > **Not a medical device.** The mug is something to glance at, nothing more. It can be late, wrong
@@ -39,7 +40,7 @@ prediction window.
 ## How it works
 
 ```
-Dexcom Share ──6h──▶ assess level ──▶ render face (32×16 animated GIF) ──▶ publish ──▶ Bubble bot ──talPlayGif──▶ PixelMug P1
+Dexcom Share ──6h──▶ assess level ──▶ render face (32×16 animated GIF) ──▶ publish ──▶ Bubble bot ──talPlayGif──▶ PixelMug
    every 5 min         alerts.ts            face.ts, ≤40 KB GIF89a          public URL           (runs on your box)
 ```
 
@@ -76,6 +77,10 @@ bun run bot
 ```
 
 Then open the bot's chat in the Bubble app, attach your PixelMug, and send `/start`.
+
+This computer bot serves the GIFs from your own host, which works on the **P1**. The **S1** only
+plays files from Jeejio's own storage: use the Android app, or see `scripts/s1-gif-test.mjs` for
+uploading with the official SDK (`@jeejio-bubble/bot`).
 
 ## Making a face pack (swap the GIFs)
 
@@ -264,16 +269,25 @@ The debug build installs next to the release one (`.debug` suffix). For signed r
 put a `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) in `android/`
 and run `./gradlew :app:assembleRelease`; see `scripts/release.sh`.
 
-In the app: enter your **bot token**, choose where your **glucose** comes from (Dexcom,
-Nightscout or LibreLinkUp, see below) and fill in its login, pick your **units** and **limits**, tap **Connect mug** (open the Bubble app and send `/start` so it can
-capture the chat), then **Start**. **Test push** fires one update.
+**Setting up:**
+1. **Make a bot** in the Bubble app: open the chat with **BubbleBot**, send `/newbot` and a name.
+   It replies with the bot's **token**.
+2. **Open your bot's chat**: type its name in the **search box under Chats** (an unreleased bot
+   doesn't show under Agents or Contacts) and tap **Start**.
+3. **In this app**: enter the bot token, choose where your **glucose** comes from (Dexcom,
+   Nightscout or LibreLinkUp, see below) and fill in its login, pick **units**, **limits** and the
+   **mug colour** (black = S1, white = P1).
+4. Tap **Connect mug**, then within 25 seconds send `/start` to your bot in Bubble. The bot answers
+   with a **Link Devices** button: tap it, pick your mug, **Confirm**.
+5. **Test push** fires one update; **Start** runs it every 5 minutes.
 
 Three **modes**:
-- **Face**: one of the packs (fetched from the GIF base URL). Pick with a live preview.
+- **Face**: one of the packs (fetched from the GIF base URL and copied once to Jeejio's storage,
+  see below). Pick with a live preview.
 - **Text**: scrolling warnings via the mug's own font service (no hosting). The six warning texts
   are **editable** with `{v}` / `{arr}` / `{pred}` / `{min}` placeholders.
 - **Graph**: the phone renders the 32×16 VU-meter GIF itself (`Gif.kt` + `GraphRender.kt`) and
-  uploads each frame to litterbox for the mug to fetch. Warnings scroll over the graph.
+  uploads it to Jeejio's storage for the mug to fetch. Warnings scroll over the graph.
 
 <p align="center">
   <img src="docs/mug/graph.webp" width="420" alt="Graph mode in mmol/L on the black S1 Pro, through six example days">
@@ -289,13 +303,35 @@ These are real outputs of the app's renderer: `GraphExamplesTest` runs six examp
 level, and writes the GIFs to `docs/graph/`.
 
 > [!CAUTION]
-> Graph mode uploads a picture of your glucose graph to a **public, anonymous** file host
-> (litterbox.catbox.moe) every five minutes; each picture is kept for an hour. Face and Text modes
-> don't upload any health data. Moving the rendering onto the mug itself will remove this.
+> Graph mode uploads a picture of your glucose graph to **Jeejio's file storage** (the storage
+> Bubble uses, in your bot's own folder) every five minutes. Anyone with the exact link can open a
+> picture, and the app doesn't delete old ones. Face mode uploads only the pack pictures, no health
+> data. Text mode sends the warning text, value included, to Jeejio's text service.
 
 > The mug fetches each face from a **public URL** (`GIF base URL` → `<base>/packs/<pack>/<expr>.gif`).
 > The default is this repo through jsDelivr (`https://cdn.jsdelivr.net/gh/TommyEneroth/pixelmug-glucose-bot@main`);
 > point it at your own fork or any static host to serve your own packs.
+
+### PixelMug S1 Pro notes
+
+What it took to get pictures on a real S1 Pro, in case you build your own bot:
+
+- **Model id `PixelMugS1`.** The S1 series registers as `PixelMugS1`; `PixelMug` is the P1 (and
+  what the older `DeviceSDK_PixelMug_0.1` uses). With the wrong id, *Link Devices* shows "No devices
+  meet the criteria". The official SDK has the right class: `@jeejio-bubble/bot` →
+  `devices/PixelMugS1_1.0`.
+- **Files must be on Jeejio's storage.** `talPlayGif` answers *Success* for any URL, but the S1
+  only shows an hourglass and returns to its clock unless the file is on Jeejio's storage. Upload
+  first: `GET /bot/oss/sts/token` gives short-lived keys for Alibaba OSS, then PUT the file (the
+  SDK's `inputFile()` / `uploadBufferFile()` do this; the app does it in `BubbleBot.uploadGif`).
+- **Still pictures must loop.** The S1 plays a GIF and then shows its clock again; a single frame
+  without a loop flashes by. The graph is sent as two identical frames that loop.
+- **Text works anywhere** (`talPrintWithRemoteFont`), since the font comes from Jeejio's service.
+- **The idle clock may show UTC** after the mug is linked to Bubble. Jeejio knows about it; there
+  is no command to set the time zone. While the app runs, the mug shows the graph instead.
+- Jeejio's docs: [bubble-pixelmug/pixelmug-docs](https://github.com/bubble-pixelmug/pixelmug-docs)
+  (S1: `en/bot/device-sdk/pixelmug-s1.md`), and example apps in
+  [pixelmug-applications](https://github.com/pixelmug-applications).
 
 ### Demo mode (for filming)
 
@@ -357,6 +393,8 @@ Notes:
 | `src/render.ts` | (from main) still provides `assertMugGif` — the GIF constraint validator |
 | `src/dryrun.ts` | render & validate every face with no mug or token |
 | `sdk/` | third-party Bubble SDK, fetched by `bun run setup` (gitignored) |
+| `scripts/s1-gif-test.mjs` | upload a GIF to Jeejio's storage and play it on an S1, with the official `@jeejio-bubble/bot` |
+| `src/demo.ts` | a test bot run from the computer: test face, the six demo steps, battery/temperature |
 
 ## Design notes
 - The head fills the whole 32×16 (rounded-rect, no empty rows), so features get maximum room.
