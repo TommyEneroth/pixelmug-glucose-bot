@@ -102,8 +102,12 @@ object GraphRender {
     }
 
     /** Static graph with the value number (normal display). */
-    fun render(readings: List<Reading>, nowMs: Long, lim: Limits, unit: String): ByteArray =
-        Gif.encode(W, H, PALETTE, graphFrame(readings, nowMs, lim, unit))
+    fun render(readings: List<Reading>, nowMs: Long, lim: Limits, unit: String): ByteArray {
+        // A looping two-frame "animation" of the same picture: the S1 plays a GIF and then
+        // returns to its clock, so a single frame (no loop) flashes by in no time.
+        val f = graphFrame(readings, nowMs, lim, unit)
+        return Gif.encodeAnimated(W, H, PALETTE, listOf(f, f.copyOf()), 100)
+    }
 
     /** Warning text scrolling OVER the graph (transparent), as a looping animation. */
     fun renderOverlay(readings: List<Reading>, nowMs: Long, text: String, colorIdx: Int, lim: Limits): ByteArray {
