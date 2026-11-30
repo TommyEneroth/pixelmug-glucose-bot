@@ -51,10 +51,10 @@ eye/brow/moustache/mouth sprites. Every mug GIF is under ~1 KB — far below the
 ## Quick start
 
 ```bash
-bun install          # deps (gifenc)
+bun install          # deps (gifenc, @jeejio-bubble/bot)
 bun run setup        # fetch the third-party Bubble SDK into ./sdk (not committed)
 bun run dryrun       # render every face to ./out (+ your live face if creds set) — NO mug/token needed
-bun test             # 42 tests incl. face validity, level→expression, face-pack loading
+bun test             # 50 tests incl. face validity, level→expression, face-pack loading
 ```
 
 `dryrun` uses synthetic data by default; drop real Dexcom creds into `.env` to see the face for
