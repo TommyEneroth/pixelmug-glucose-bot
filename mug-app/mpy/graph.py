@@ -1,0 +1,183 @@
+# graph.py — the 32x16 glucose "VU meter": dark background, one bar per column (6 h of
+# readings), and at the top a small face plus the current value. The face's colour and mouth
+# show where the value is (green smile in range, yellow straight mouth high, red frown low);
+# its eyes look up while glucose rises and down while it falls.
+
+import micropyxel as pyxel
+
+W, H = 32, 16
+MGDL_PER_MMOL = 18.0182
+Y_LO = 3.0 * MGDL_PER_MMOL   # bottom of the scale, 54 mg/dL
+Y_HI = 13.0 * MGDL_PER_MMOL  # top of the scale, 234 mg/dL
+STALE_MIN = 16
+TREND_MIN = 10          # compare with a reading at least this many minutes older
+TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
+
+# 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
+# 11 blue (Bluetooth connected)
+PALETTE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
+           0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF]
+BG, BAND, RED, WHITE, GRAY, AMBER, BLUE = 0, 1, 2, 8, 9, 10, 11
+
+FONT = {
+    "0": ("111", "101", "101", "101", "111"),
+    "1": ("010", "110", "010", "010", "111"),
+    "2": ("111", "001", "111", "100", "111"),
+    "3": ("111", "001", "111", "001", "111"),
+    "4": ("101", "101", "111", "001", "001"),
+    "5": ("111", "100", "111", "001", "111"),
+    "6": ("111", "100", "111", "101", "111"),
+    "7": ("111", "001", "010", "010", "010"),
+    "8": ("111", "101", "111", "101", "111"),
+    "9": ("111", "101", "111", "001", "111"),
+    ".": ("0", "0", "0", "0", "1"),
+    "-": ("000", "000", "111", "000", "000"),
+}
+
+
+def setup():
+    pyxel.set_palette(PALETTE, 0)
+
+
+def _zone(v, low, high):
+    return "low" if v < low else ("inrange" if v <= high else "high")
+
+
+def _full(z):
+    return 2 if z == "low" else (6 if z == "high" else 4)
+
+
+def _dim(z):
+    return 3 if z == "low" else (7 if z == "high" else 5)
+
+
+def _row(v):
+    t = (v - Y_LO) / (Y_HI - Y_LO)
+    t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+    return int(round((1 - t) * (H - 1)))
+
+
+def _columns(values):
+    """Average the series into W columns (None where there is nothing)."""
+    out = [None] * W
+    n = len(values)
+    if n == 0:
+        return out
+    per = n / W
+    for c in range(W):
+        a = int(c * per)
+        b = max(a + 1, int((c + 1) * per))
+        chunk = values[min(a, n):min(b, n)]
+        out[c] = sum(chunk) / len(chunk) if chunk else values[-1]
+    return out
+
+
+# 5 wide x 6 high. Eyes on row 0, 1 or 2 (rising, flat, falling); mouth on rows 4-5.
+MOUTHS = {
+    "smile": ("1...1", ".111."),
+    "flat": (".....", "11111"),
+    "frown": (".111.", "1...1"),
+}
+FACE_W = 5
+
+
+def trend(readings):
+    """+1 rising, -1 falling, 0 flat or unknown, from the newest reading and one 10+ min older."""
+    if len(readings) < 2:
+        return 0
+    t1, v1 = readings[-1]
+    for t0, v0 in reversed(readings[:-1]):
+        minutes = (t1 - t0) / 60000
+        if minutes >= TREND_MIN:
+            if minutes > 30:
+                return 0          # a gap in the data says nothing about the trend
+            rate = (v1 - v0) / minutes
+            return 1 if rate > TREND_RATE else (-1 if rate < -TREND_RATE else 0)
+    return 0
+
+
+def _face(x, mood, direction, col):
+    eye_row = 1 - direction
+    pyxel.pset(x + 1, eye_row, col)
+    pyxel.pset(x + 3, eye_row, col)
+    for r, row in enumerate(MOUTHS[mood]):
+        for c in range(FACE_W):
+            if row[c] == "1":
+                pyxel.pset(x + c, 4 + r, col)
+
+
+def _text_width(s):
+    w = 0
+    for ch in s:
+        g = FONT.get(ch)
+        w += (len(g[0]) if g else 3) + 1
+    return w - 1 if s else 0
+
+
+def _text(x, y, s, col):
+    for ch in s:
+        g = FONT.get(ch)
+        if g is None:
+            x += 4
+            continue
+        for r in range(len(g)):
+            row = g[r]
+            for c in range(len(row)):
+                if row[c] == "1":
+                    pyxel.pset(x + c, y + r, col)
+        x += len(g[0]) + 1
+
+
+def fmt(mgdl, unit):
+    if unit == "mgdl":
+        return str(int(round(mgdl)))
+    return "%.1f" % (mgdl / MGDL_PER_MMOL)
+
+
+def draw(readings, now_ms, low, high, unit):
+    """readings: [(epoch_ms, mg_dl)] oldest first. now_ms may be None if the clock is unknown.
+    Draws into the frame; the main loop (pyxel.run) puts it on the screen."""
+    pyxel.cls(BG)
+
+    # Every column, the newest included, is a dim bar with a bright top point. The newest is not
+    # drawn brighter: a full-height bright bar at the right edge reads as a sudden drop, and an
+    # unfilled one looks broken. Only its top point turns grey when the data is stale.
+    stale = bool(readings) and now_ms is not None and (now_ms - readings[-1][0]) / 60000 > STALE_MIN
+    cols = _columns([v for _, v in readings])
+    for c in range(W):
+        v = cols[c]
+        if v is None:
+            continue
+        top = _row(v)
+        z = _zone(v, low, high)
+        if top < H - 1:
+            pyxel.line(c, top + 1, c, H - 1, _dim(z))
+        pyxel.pset(c, top, GRAY if (stale and c == W - 1) else _full(z))
+
+    cur = readings[-1][1] if readings else None
+    txt = "--" if cur is None else fmt(cur, unit)
+    if stale or cur is None:
+        col = face_col = GRAY
+        mood, direction = "flat", 0
+    else:
+        z = _zone(cur, low, high)
+        col = 2 if z == "low" else (6 if z == "high" else WHITE)
+        face_col = _full(z)
+        mood = "frown" if z == "low" else ("flat" if z == "high" else "smile")
+        direction = trend(readings)
+    width = FACE_W + 2 + _text_width(txt)
+    x = (W - width) // 2
+    pyxel.rect(x - 1, 0, width + 2, 7, BG)   # keep face and number readable over tall bars
+    _face(x, mood, direction, face_col)
+    _text(x + FACE_W + 2, 1, txt, col)
+
+
+def message(text, col=AMBER):
+    """A short status word in the built-in font (SETUP, LOGIN, ERROR ...)."""
+    pyxel.cls(BG)
+    pyxel.text(max(0, (W - len(text) * 4) // 2), 5, text, col)
+
+
+def ble_dot():
+    """Top-left pixel in blue while a phone is connected over Bluetooth."""
+    pyxel.pset(0, 0, BLUE)
