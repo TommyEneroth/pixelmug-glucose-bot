@@ -35,8 +35,40 @@ FONT = {
 }
 
 
+# Behind the face and number the graph shows through a dark panel. "See-through" is how much of
+# the graph's brightness remains there: 40 % by default, 0 % is a black panel, 100 % no panel.
+# The shaded colours are a second copy of the palette, rebuilt when the setting changes.
+SEE_THROUGH = 40              # percent, default
+SHADE = len(PALETTE)          # colour i behind the panel is index SHADE + i
+_see_through = None
+
+
+def _shaded(rgb, pct):
+    r, g, b = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
+    return ((r * pct // 100) << 16) | ((g * pct // 100) << 8) | (b * pct // 100)
+
+
+def set_see_through(pct):
+    """0-100 % of the graph's brightness shown behind the face and number."""
+    global _see_through
+    pct = max(0, min(100, int(pct)))
+    if pct != _see_through:
+        _see_through = pct
+        pyxel.set_palette([_shaded(c, pct) for c in PALETTE], SHADE)
+
+
 def setup():
     pyxel.set_palette(PALETTE, 0)
+    set_see_through(SEE_THROUGH)
+
+
+def _veil(x, y, w, h):
+    """Dim what is already drawn in the box to the see-through level, so the bars stay visible."""
+    for yy in range(max(0, y), min(H, y + h)):
+        for xx in range(max(0, x), min(W, x + w)):
+            c = pyxel.pget(xx, yy)
+            if c != BG and c < SHADE:
+                pyxel.pset(xx, yy, SHADE + c)
 
 
 def _zone(v, low, high):
@@ -167,7 +199,7 @@ def draw(readings, now_ms, low, high, unit):
         direction = trend(readings)
     width = FACE_W + 2 + _text_width(txt)
     x = (W - width) // 2
-    pyxel.rect(x - 1, 0, width + 2, 7, BG)   # keep face and number readable over tall bars
+    _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
     _face(x, mood, direction, face_col)
     _text(x + FACE_W + 2, 1, txt, col)
 

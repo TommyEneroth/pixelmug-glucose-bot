@@ -26,7 +26,7 @@ const TEXT = {
     connecting: 'Connecting over Bluetooth…', connected: 'Connected',
     noDevice: 'Bind your mug first: send /bindPixelMug to the bot.',
     disconnected: 'Bluetooth disconnected.',
-    notInstalled: 'Could not reach the app on the mug. Tap “Install app on the mug”, wait for SETUP on the mug, then connect.',
+    notInstalled: 'Could not reach the app on the mug. Tap “Install or start the app on the mug”, wait until the mug shows SETUP or the graph, then connect.',
     installing: 'Asking the mug to install or start the app…', installStarted: 'Starting the app on the mug. When it shows SETUP or the graph, connect if you want to change settings.',
     installRunning: 'The app is already running on the mug.', installRejected: 'The mug did not accept the install.',
     noMps: 'This page was opened without install details. Use /settings in the bot chat.',
@@ -50,6 +50,8 @@ const TEXT = {
     deviceTimeout: 'The mug did not answer. Check that it is on and connected to Wi-Fi, then try again.',
     openInBubble: 'Open this page from the Open settings button in the bot chat in the Bubble app.',
     mugError: 'The mug reported an error. Try again.',
+    seeThrough: 'See-through behind the number',
+    seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -66,7 +68,7 @@ const TEXT = {
     connecting: 'Ansluter via Bluetooth…', connected: 'Ansluten',
     noDevice: 'Koppla muggen först: skicka /bindPixelMug till boten.',
     disconnected: 'Bluetooth kopplades från.',
-    notInstalled: 'Hittar inte appen på muggen. Tryck ”Installera appen på muggen”, vänta tills muggen visar SETUP och anslut sedan.',
+    notInstalled: 'Hittar inte appen på muggen. Tryck ”Installera eller starta appen på muggen”, vänta tills muggen visar SETUP eller kurvan och anslut sedan.',
     installing: 'Ber muggen installera eller starta appen…', installStarted: 'Startar appen på muggen. När den visar SETUP eller kurvan kan du ansluta om du vill ändra inställningar.',
     installRunning: 'Appen körs redan på muggen.', installRejected: 'Muggen tog inte emot installationen.',
     noMps: 'Sidan öppnades utan installationsuppgifter. Använd /settings i chatten med boten.',
@@ -90,6 +92,8 @@ const TEXT = {
     deviceTimeout: 'Muggen svarade inte. Kontrollera att den är på och ansluten till wifi och försök igen.',
     openInBubble: 'Öppna sidan med knappen Öppna inställningar i chatten med boten i Bubble-appen.',
     mugError: 'Muggen rapporterade ett fel. Försök igen.',
+    seeThrough: 'Genomskinlighet bakom siffran',
+    seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -106,7 +110,7 @@ const TEXT = {
     connecting: '正在通过蓝牙连接…', connected: '已连接',
     noDevice: '请先绑定杯子：向机器人发送 /bindPixelMug。',
     disconnected: '蓝牙已断开。',
-    notInstalled: '未找到杯子上的应用。请点击“在杯子上安装应用”，等杯子显示 SETUP 后再连接。',
+    notInstalled: '未找到杯子上的应用。请点击“在杯子上安装或启动应用”，等杯子显示 SETUP 或曲线后再连接。',
     installing: '正在请求杯子安装或启动应用…', installStarted: '正在杯子上启动应用。杯子显示 SETUP 或曲线后，如需修改设置即可连接。',
     installRunning: '应用已在杯子上运行。', installRejected: '杯子未接受安装请求。',
     noMps: '此页面缺少安装信息。请在机器人聊天中使用 /settings 打开。',
@@ -130,6 +134,8 @@ const TEXT = {
     deviceTimeout: '杯子没有响应。请确认杯子已开机并已连接 Wi-Fi，然后重试。',
     openInBubble: '请在 Bubble 应用中，通过机器人聊天里的“打开设置”按钮打开此页面。',
     mugError: '杯子报告了一个错误，请重试。',
+    seeThrough: '数字背景透明度',
+    seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
@@ -166,8 +172,11 @@ const params = new URLSearchParams(globalThis.location.search);
 // The uploaded MPS package (scripts/upload-mps.mjs). Links from a Studio test run carry the
 // placeholder "local-debug", which does not exist in the cloud, so they fall back to the real one.
 const urlMps = params.get('mps_id');
-const useUrlMps = Boolean(urlMps) && urlMps !== 'local-debug';
-const mpsId = useUrlMps ? urlMps : (import.meta.env.VITE_MPS_ID || MPS.id);
+// For our own MPS ID the page's built-in version wins, so buttons sent before an upload still
+// fetch the newest package; a link for another MPS ID keeps the version it names.
+const defaultMpsId = import.meta.env.VITE_MPS_ID || MPS.id;
+const useUrlMps = Boolean(urlMps) && urlMps !== 'local-debug' && urlMps !== defaultMpsId;
+const mpsId = useUrlMps ? urlMps : defaultMpsId;
 const mpsVersion = (useUrlMps && params.get('mps_version')) || import.meta.env.VITE_MPS_VERSION || MPS.version;
 
 let webapp;
@@ -210,6 +219,7 @@ function render(state) {
   if (!form.dataset.filled) {
     form.elements.region.value = state.region || 'eu';
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
+    form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
     form.dataset.filled = '1';
   }
   if (typeof state.mgdl === 'number') {
@@ -369,7 +379,8 @@ form.onsubmit = async (event) => {
   const high = Math.round(toMgdl(Number(data.get('high')), unit));
   if (!(low >= 40 && high <= 400 && low < high)) return say(t('badRange'), 'err');
 
-  const settings = { region: String(data.get('region')), unit, low, high };
+  const seeThrough = Number(data.get('seeThrough'));
+  const settings = { region: String(data.get('region')), unit, low, high, seeThrough };
   if (username) settings.username = username;
   if (password) settings.password = password;
 
